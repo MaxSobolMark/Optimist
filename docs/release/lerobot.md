@@ -7,25 +7,25 @@ Use the [training instructions](training.md) in a separate environment for train
 
 ## Run the offline example
 
-Use Linux, Python 3.12, uv, an NVIDIA GPU compatible with CUDA 12.8 and the
-[system dependencies](../../README.md#installation). Start in the complete Optimist source directory.
-If you cloned the project with submodules, initialize them first. Set `LEROBOT` to the checkout with
-the integration and `MODEL` to an existing, trusted [Optimist package](optimist.md).
+Use Linux x86-64, Python 3.12, uv, an NVIDIA GPU with a driver that supports CUDA 13.2 and the
+[system dependencies](../../README.md#installation). Start in the LeRobot checkout that includes
+this policy. The `optimist` extra installs [optimist-robotics](https://pypi.org/project/optimist-robotics/)
+with CUDA support. You do not need a separate Optimist checkout.
+
+Accept the [model and LTX access terms](../remote_inference.md#prepare-and-serve-a-package) first.
+If needed, run `hf auth login` after installation and before starting the replay.
 
 ```bash
-export OPTIMIST_ROOT="$PWD"
-export LEROBOT=/path/to/lerobot
-export MODEL=/path/to/Optimist
-cd "$LEROBOT"
 uv venv --python 3.12 .venv-optimist
 source .venv-optimist/bin/activate
-uv pip install --torch-backend=cu128 . "$OPTIMIST_ROOT/scripts/release/inference[cuda]"
+uv pip install ".[optimist]"
+export MODEL=CMU-AIRe/Optimist
 CUDA_VISIBLE_DEVICES=0 python -m examples.optimist.replay "$MODEL"
 ```
 
-Once the runtime wheel is available from your package index, use
-`uv pip install --torch-backend=cu128 ".[optimist]"` from the LeRobot checkout instead of building
-from source. The extra pins `optimist-inference[cuda]==0.1.0`. Until then use the source command above.
+Set `MODEL` to `CMU-AIRe/Optimist-Base` or a trusted local [Optimist package](optimist.md) to
+use a different checkpoint. To build the runtime from a local Optimist checkout, replace the
+install command with `uv pip install . "/path/to/Optimist/scripts/release/inference[cuda]"`.
 
 The LeRobot factory reads `config.json` from the package root to identify the policy. Both models
 ship the same selector, `{"type": "optimist"}`. The manifest selects the actual model. Older local

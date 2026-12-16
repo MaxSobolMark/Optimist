@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "optimist-inference"
+name = "optimist-robotics"
 version = "0.1.0"
 description = "Optimist inference runtime for LeRobot"
 requires-python = ">=3.12"
@@ -29,7 +29,7 @@ dependencies = [
     "jaxtyping==0.2.36",
     "ml-dtypes",
     "msgpack",
-    "mujoco==3.1.6",
+    "mujoco==3.8.1",
     "numpy>=2,<2.3",
     "numpydantic==1.8.1",
     "opencv-python-headless>=4.10",
@@ -42,8 +42,8 @@ dependencies = [
     "scipy",
     "tensorboardX",
     "tokenizers>=0.22,<1",  # PromptTokenizer uses the pre-1.0 encoding API.
-    "torch==2.11.0",
-    "torchvision==0.26.0",
+    "torch==2.15.0",
+    "torchvision==0.29.2",
     "tqdm-loggable>=0.2",
     "tyro>=0.9.5",
     "websockets>=15",
@@ -51,7 +51,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-cuda = ["jax[cuda12]==0.10.2"]
+cuda = ["jax[cuda13]==0.10.2", "nvidia-cublas>=13.2,<14"]
 
 [tool.hatch.build.targets.wheel]
 bypass-selection = true
