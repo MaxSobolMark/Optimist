@@ -1,0 +1,32 @@
+{
+  "_about": "Two xArm 7 arms driven by the repository's rig client with the xArm adapter (rig_client/xarm.py), on a robot computer reached over ssh. Copy this file, fill in every path and address marked <...>, and measure the arms block on your rig. Keys starting with _ are comments; rigs/example.json explains every field.",
+  "name": "xarm_example",
+  "robot": "xArm 7 pair",
+  "description": "The rig is two xArm 7 arms with parallel grippers over a tabletop. Its client supplies top, left-wrist and right-wrist RGB, both arms' gripper poses and openings, and history. Its model input uses a row of three cropped views in a 192 × 768 composite and 16 camera history frames over 1.5 seconds. The high-level agent sees the named current views, the last available overhead history frame during execution, and arm poses and openings when available. Gripper opening is scaled from closed (0) to open (1). Left/right always refer to the robot arm; the side of a camera image alone does not identify the hand.",
+  "client": {
+    "command": "env JAX_PLATFORMS=cpu PYTHONUNBUFFERED=1 PYTHONPATH=<checkout>:<checkout>/src:<checkout>/packages/optimist-client/src:<checkout>/packages/optimist-core/src <robot computer's python> -m apps.planner_harness.rig_client.client",
+    "_command": "Runs on the robot computer (ssh): its own checkout of this repository and a Python with the rig client's packages.",
+    "args": ["--robot", "apps.planner_harness.rig_client.xarm:make_robot", "--robot-arg", "env_root=<path to the dual_xarms_sim checkout>", "--control-hz", "60", "--history-sweep-s", "1.5", "--home-before-start"],
+    "_args": "Add --robot-arg lock_file=<path> to share the arms with another program that takes the same lock.",
+    "ssh": "<user>@<robot computer>",
+    "rollouts": "<rollouts directory on the robot computer>"
+  },
+  "arms": {"name": "xarm7", "urdf": "apps/planner_harness/rigs/xarm7.urdf", "base_link": "link_base", "tip_link": "link7", "grasp_point_in_tip": [0.0, 0.0, 0.215], "approach_in_tip": [0.0, 0.0, 1.0], "jaw_in_tip": [0.0, -1.0, 0.0], "left_base": {"position": [-0.3185, 0.381, 0.008]}, "right_base": {"position": [-0.3185, -0.381, 0.008]}},
+  "_arms": "The env's world frame is centred between the bases. Measure the bases' positions on your rig; the grasp point and gripper axes are those of the xArm gripper in the training data.",
+  "servers": [
+    {"name": "optimist", "label": "Optimist (one plan)", "address": "127.0.0.1:8000", "forward": true}
+  ],
+  "_servers": "forward: the policy server runs where the console does (or is tunnelled to it), and the launcher forwards its port to the robot computer over the client's ssh connection.",
+  "default_server": "optimist",
+  "levels_label": "Planner effort",
+  "levels": [
+    {"name": "Low", "planner": "claude-opus", "effort": "low", "checker": "inkling-2-mini", "server": "optimist"},
+    {"name": "Medium", "planner": "claude-opus", "effort": "medium", "checker": "inkling-2-mini", "server": "optimist"},
+    {"name": "High", "planner": "claude-opus", "effort": "high", "checker": "inkling-2-mini", "server": "optimist"}
+  ],
+  "presets": [
+    "Fold the sleeves of the shirt inwards, then fold the shirt bottom to top.",
+    "Pack the items into the large bin."
+  ],
+  "until_max_chunks": 5
+}

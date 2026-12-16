@@ -1,0 +1,374 @@
+# Copyright 2025 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+from absl.testing import absltest
+from absl.testing import parameterized
+import jax
+from jax import numpy as jnp
+from qwix._src.core import dot_general
+from qwix._src.core import dot_general_qt
+from qwix._src.core import qarray
+from qwix._src.core import sparsity
+
+
+def _fake_quant(
+    array: jax.Array,
+    how: qarray.HowToQuantize,
+) -> jax.Array:
+  calibration = qarray.calibrate(array, how)
+  scale, zero_point = qarray.compute_scale_zero_point(calibration, how.qtype)
+  q_array = qarray.quantize_with_scale_zero_point(
+      array, how.qtype, scale, zero_point
+  )
+  dq_array = qarray.dequantize(q_array)
+  ste_array = qarray.clip_to_calibration(array, calibration, how.tiled_axes)
+  return ste_array + jax.lax.stop_gradient(dq_array - ste_array)
+
+
+def dot_general_fq(
+    lhs: jax.Array,
+    rhs: jax.Array,
+    dimension_numbers: jax.lax.DotDimensionNumbers,
+    config: dot_general_qt.DotGeneralQtConfig,
+):
+  """dot_general implemented with fake quantization."""
+  lhs_how = dot_general.get_how_to_quantize(
+      dimension_numbers=dimension_numbers,
+      ndims=(lhs.ndim, rhs.ndim),
+      for_lhs=True,
+      qtype=config.lhs_qtype,
+      tile_size=config.tile_size,
+      calibration_method=config.lhs_calibration_method,
+  )
+  rhs_how = dot_general.get_how_to_quantize(
+      dimension_numbers=dimension_numbers,
+      ndims=(lhs.ndim, rhs.ndim),
+      for_lhs=False,
+      qtype=config.rhs_qtype,
+      tile_size=config.tile_size,
+      calibration_method=config.rhs_calibration_method,
+  )
+  lhs_fq = _fake_quant(lhs, lhs_how)
+  rhs_fq = _fake_quant(rhs, rhs_how)
+  return jax.lax.dot_general(
+      lhs_fq,
+      rhs_fq,
+      dimension_numbers,
+  )
+
+
+class DotGeneralQtTest(parameterized.TestCase):
+  """Test class for dot_general_qt."""
+
+  @parameterized.named_parameters(
+      dict(
+          testcase_name='int8',
+          lhs_qtype='int8',
+          rhs_qtype='int8',
+          bwd_qtype='int8',
+          # If we set precision=HIGHEST in fq implementation above, then
+          # expected_mae_fq_out will become 1e-7 but expected_mae_fq_grads will
+          # be non-zero.
+          expected_mae_fq_out=0.02,
+          expected_mae_fq_grads=0.01,
+          expected_mae_fp_out=0.06,
+          expected_mae_fp_grads=0.03,
+      ),
+      dict(
+          testcase_name='int4',
+          lhs_qtype='int4',
+          rhs_qtype='int4',
+          bwd_qtype='int4',
+          expected_mae_fq_out=0.04,
+          expected_mae_fq_grads=0.2,
+          expected_mae_fp_out=0.5,
+          expected_mae_fp_grads=0.5,
+      ),
+      dict(
+          testcase_name='int8_fwd',
+          lhs_qtype='int8',
+          rhs_qtype='int8',
+          expected_mae_fq_out=0.02,
+          expected_mae_fq_grads=0.03,
+          expected_mae_fp_out=0.06,
+          expected_mae_fp_grads=0.02,
+      ),
+      dict(
+          testcase_name='int4_fwd',
+          lhs_qtype='int4',
+          rhs_qtype='int4',
+          expected_mae_fq_out=0.04,
+          expected_mae_fq_grads=0.5,
+          expected_mae_fp_out=0.5,
+          expected_mae_fp_grads=0.5,
+      ),
+      dict(
+          testcase_name='int8_original',
+          lhs_qtype='int8',
+          rhs_qtype='int8',
+          bwd_qtype='int8',
+          use_original_residuals=True,
+          residual_qtype='int8',
+          expected_mae_fq_out=0.02,
+          expected_mae_fq_grads=0.1,
+          expected_mae_fp_out=0.5,
+          expected_mae_fp_grads=0.5,
+      ),
+      dict(
+          testcase_name='int4_original',
+          lhs_qtype='int4',
+          rhs_qtype='int4',
+          bwd_qtype='int4',
+          use_original_residuals=True,
+          residual_qtype='int4',
+          expected_mae_fq_out=0.04,
+          expected_mae_fq_grads=0.5,
+          expected_mae_fp_out=0.5,
+          expected_mae_fp_grads=0.2,
+      ),
+      dict(
+          testcase_name='fp8_bwd',
+          lhs_shape=(8, 8),
+          rhs_shape=(8, 8),
+          lhs_qtype='float8_e4m3',
+          rhs_qtype='float8_e4m3',
+          bwd_qtype='float8_e4m3',
+          expected_mae_fq_out=0.0002,
+          expected_mae_fq_grads=0.03,
+          expected_mae_fp_out=0.04,
+          expected_mae_fp_grads=0.04,
+      ),
+      dict(
+          testcase_name='fp8_bwd_sc128',
+          lhs_shape=(512, 512),
+          rhs_shape=(512, 512),
+          lhs_qtype='float8_e4m3',
+          rhs_qtype='float8_e4m3',
+          bwd_qtype='float8_e4m3',
+          tile_size=128,
+          expected_mae_fq_out=0.005,
+          expected_mae_fq_grads=0.2,
+          expected_mae_fp_out=0.4,
+          expected_mae_fp_grads=0.4,
+      ),
+      dict(
+          testcase_name='fp8_bwd_param_grad_tiling',
+          lhs_shape=(64, 64),
+          rhs_shape=(64, 64),
+          lhs_qtype='float8_e4m3',
+          rhs_qtype='float8_e4m3',
+          bwd_qtype='float8_e4m3',
+          bwd_drhs_tile_size=32,
+          expected_mae_fq_out=0.0033,
+          expected_mae_fq_grads=0.14,
+          expected_mae_fp_out=0.2,
+          expected_mae_fp_grads=0.2,
+      ),
+  )
+  def test_grad_against_fq(
+      self,
+      *,
+      lhs_shape=(2, 4),
+      rhs_shape=(4, 2),
+      lhs_qtype,
+      rhs_qtype,
+      bwd_qtype=None,
+      tile_size=None,
+      bwd_drhs_tile_size=None,
+      use_original_residuals=False,
+      residual_qtype=None,
+      expected_mae_fq_out,
+      expected_mae_fq_grads,
+      expected_mae_fp_out,
+      expected_mae_fp_grads,
+  ):
+    lhs = jax.random.normal(jax.random.key(0), lhs_shape, jnp.float32)
+    rhs = jax.random.normal(jax.random.key(1), rhs_shape, jnp.float32)
+    dimension_numbers = (((1,), (0,)), ((), ()))
+    config = dot_general_qt.DotGeneralQtConfig(
+        lhs_qtype=lhs_qtype,
+        rhs_qtype=rhs_qtype,
+        dlhs_grad_qtype=bwd_qtype,
+        drhs_grad_qtype=bwd_qtype,
+        tile_size=tile_size,
+        drhs_tile_size=bwd_drhs_tile_size,
+        use_original_residuals=use_original_residuals,
+        dlhs_residual_qtype=residual_qtype,
+        drhs_residual_qtype=residual_qtype,
+    )
+
+    def loss_fn_fq(lhs_arr, rhs_arr):
+      return jnp.sum(
+          dot_general_fq(lhs_arr, rhs_arr, dimension_numbers, config)
+      )
+
+    def loss_fn_qt(lhs_arr, rhs_arr):
+      return jnp.sum(
+          dot_general_qt.dot_general_qt(
+              lhs_arr, rhs_arr, dimension_numbers, config
+          )
+      )
+
+    def loss_fn_fp(lhs_arr, rhs_arr):
+      return jnp.sum(jax.lax.dot_general(lhs_arr, rhs_arr, dimension_numbers))
+
+    fq_out, fq_grads = jax.value_and_grad(loss_fn_fq, argnums=(0, 1))(lhs, rhs)
+    qt_out, qt_grads = jax.value_and_grad(loss_fn_qt, argnums=(0, 1))(lhs, rhs)
+    fp_out, fp_grads = jax.value_and_grad(loss_fn_fp, argnums=(0, 1))(lhs, rhs)
+
+    print('-' * 20, self._testMethodName, '-' * 20)
+    print('fq result:', fq_out, fq_grads)
+    print('qt result:', qt_out, qt_grads)
+    print('fp result:', fp_out, fp_grads)
+
+    mae = lambda x, y: jnp.mean(jnp.abs((x - y) / y))
+    print(
+        'qt vs fq:',
+        mae(qt_out, fq_out),
+        mae(qt_grads[0], fq_grads[0]),
+        mae(qt_grads[1], fq_grads[1]),
+    )
+    print(
+        'qt vs fp:',
+        mae(qt_out, fp_out),
+        mae(qt_grads[0], fp_grads[0]),
+        mae(qt_grads[1], fp_grads[1]),
+        flush=True,
+    )
+
+    # fq and QT results should be close.
+    self.assertLessEqual(mae(qt_out, fq_out), expected_mae_fq_out)
+    self.assertLessEqual(mae(qt_grads[0], fq_grads[0]), expected_mae_fq_grads)
+    self.assertLessEqual(mae(qt_grads[1], fq_grads[1]), expected_mae_fq_grads)
+
+    # QT and FP results should be close in a larger tolerance.
+    self.assertLessEqual(mae(qt_out, fp_out), expected_mae_fp_out)
+    self.assertLessEqual(mae(qt_grads[0], fp_grads[0]), expected_mae_fp_grads)
+    self.assertLessEqual(mae(qt_grads[1], fp_grads[1]), expected_mae_fp_grads)
+
+  def test_verify_jaxpr(self):
+    """Verify quantized training with full int8 via checking the jaxpr."""
+
+    def mlp(x, w1, w2, w3):
+      dnum = (((2,), (0,)), ((), ()))
+      config = dot_general_qt.DotGeneralQtConfig(
+          lhs_qtype='int8',
+          rhs_qtype='int8',
+          dlhs_grad_qtype='int8',
+          drhs_grad_qtype='int8',
+      )
+      qt_matmul = lambda x, w: dot_general_qt.dot_general_qt(x, w, dnum, config)
+      return qt_matmul(jax.nn.relu(qt_matmul(x, w1)) * qt_matmul(x, w2), w3)
+
+    def train_step(x, weights):
+      loss_fn = lambda weights: jnp.sum(mlp(x, *weights))
+      loss, grads = jax.value_and_grad(loss_fn)(weights)
+      weights = jax.tree.map(lambda w, g: w - g * 0.01, weights, grads)
+      return loss, weights
+
+    jaxpr = jax.make_jaxpr(train_step)(
+        jax.ShapeDtypeStruct((16, 1024, 2048), jnp.bfloat16),
+        (
+            jax.ShapeDtypeStruct((2048, 7168), jnp.bfloat16),
+            jax.ShapeDtypeStruct((2048, 7168), jnp.bfloat16),
+            jax.ShapeDtypeStruct((7168, 2048), jnp.bfloat16),
+        ),
+    )
+
+    dot_general_count = 0
+    for eqn in jaxpr.eqns:
+      if eqn.primitive.name == 'dot_general':
+        dot_general_count += 1
+        self.assertEqual(eqn.invars[0].aval.dtype, jnp.int8)
+        self.assertEqual(eqn.invars[1].aval.dtype, jnp.int8)
+        self.assertEqual(eqn.outvars[0].aval.dtype, jnp.int32)
+    # 3 fwd dot_general and 6 bwd dot_general. Only 4 of the 6 bwd dot_general
+    # are actually used but the jaxpr includes all of them.
+    self.assertEqual(dot_general_count, 9)
+
+  def test_gradient_clipping_integration(self):
+    """Verifies that calibration scaling triggers gradient masking (STE)."""
+    lhs = jnp.array([[-2.0, 0.0, 2.0]], dtype=jnp.float32)
+    rhs = jnp.array([[1.0], [1.0], [1.0]], dtype=jnp.float32)
+
+    dimension_numbers = (((1,), (0,)), ((), ()))
+
+    def run_step(calibration_method):
+      config = dot_general_qt.DotGeneralQtConfig(
+          lhs_qtype='int8',
+          rhs_qtype='int8',
+          lhs_calibration_method=calibration_method,
+          rhs_calibration_method='absmax',
+      )
+
+      def loss_fn(l, r):
+        return jnp.sum(
+            dot_general_qt.dot_general_qt(l, r, dimension_numbers, config)
+        )
+
+      return jax.grad(loss_fn)(lhs, rhs)
+
+    grads_unmasked = run_step('absmax,1.0')
+    self.assertTrue(
+        jnp.all(grads_unmasked != 0), 'Unmasked grads should be non-zero'
+    )
+
+    grads_masked = run_step('absmax,0.5')
+    expected_mask = jnp.array([[0.0, 1.0, 0.0]])
+    self.assertTrue(
+        jnp.allclose(grads_masked, expected_mask, atol=0.1),
+        f'Expected {expected_mask} but got {grads_masked}',
+    )
+
+    self.assertFalse(jnp.array_equal(grads_unmasked, grads_masked))
+
+  def test_sparsity_rule(self):
+    """Verifies that DotGeneralQtConfig accepts sparsity_rule and applies it to rhs."""
+    rule = sparsity.SparsityRule(
+        weight_sparsity_n=2,
+        weight_sparsity_m=4,
+    )
+    config_with_sparsity = dot_general_qt.DotGeneralQtConfig(
+        lhs_qtype='int8',
+        rhs_qtype='int8',
+        sparsity_rule=rule,
+    )
+    config_without_sparsity = dot_general_qt.DotGeneralQtConfig(
+        lhs_qtype='int8',
+        rhs_qtype='int8',
+        sparsity_rule=None,
+    )
+    self.assertEqual(config_with_sparsity.sparsity_rule, rule)
+
+    lhs = jax.random.normal(jax.random.key(0), (2, 4), jnp.float32)
+    rhs = jax.random.normal(jax.random.key(1), (4, 2), jnp.float32)
+    dimension_numbers = (((1,), (0,)), ((), ()))
+
+    # Run dot_general_qt with internal sparsification
+    result_internal = dot_general_qt.dot_general_qt(
+        lhs, rhs, dimension_numbers, config_with_sparsity
+    )
+
+    # Run dot_general_qt with external sparsification
+    rhs_sparsified = qarray.sparsify(rhs, rule)
+    result_external = dot_general_qt.dot_general_qt(
+        lhs, rhs_sparsified, dimension_numbers, config_without_sparsity
+    )
+
+    # Outputs should strictly match
+    self.assertTrue(jnp.array_equal(result_internal, result_external))
+
+
+if __name__ == '__main__':
+  absltest.main()

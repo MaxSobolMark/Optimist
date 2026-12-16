@@ -1,0 +1,45 @@
+{
+  "_about": "A rig file: everything the harness needs to know about one robot setup. Keys starting with _ are comments. Copy this file for your rig and change it.",
+  "name": "example",
+  "robot": "two-armed robot",
+  "description": "The rig client supplies top, left-wrist and right-wrist RGB, both arms' gripper poses and openings, and history. Its model input uses a row of three cropped views in a 192 × 768 composite and 16 camera history frames over 1.5 seconds. The high-level agent sees the named current views, the last available overhead history frame during execution, and arm poses and openings. Gripper opening is scaled from closed (0) to open (1). Left/right always refer to the robot arm; the side of a camera image alone does not identify the hand.",
+  "_description": "What the planner is told the rig client supplies (FLORA.md's rig section starts with it). Say if the robot is not one the policy trained on.",
+  "client": {
+    "_command": "Started for each trial with the trial's settings in its environment and its arguments: the mode (live or reset), then args. {python} is this Python, {repo} the repository root. Point --robot at your Robot adapter (module:factory), see rig_client/robot.py.",
+    "command": "{python} -m apps.planner_harness.rig_client.client --robot apps.planner_harness.rig_client.robot:FakeRobot",
+    "ssh": "",
+    "_ssh": "ssh destination of the robot computer (e.g. lab@robot-pc), or empty to run the client on this computer.",
+    "rollouts": "~/.local/share/planner_harness/rollouts",
+    "status_command": ""
+  },
+  "servers": [
+    {"name": "pdd", "label": "PDD (one sample)", "address": "127.0.0.1:8016"},
+    {"name": "nonpdd", "label": "non-PDD (one sample)", "address": "127.0.0.1:8017"},
+    {"name": "pddbon", "label": "PDD + IQL Q, best of N", "address": "127.0.0.1:8018", "candidates": 4, "values": true},
+    {"name": "fake", "label": "fake policy (offline test)", "address": "127.0.0.1:8130", "candidates": 2, "values": true}
+  ],
+  "_servers": "address is HOST:PORT as the rig client reaches it. candidates is the best of N choosing the server sets; the highest-valued candidate runs. values: the server scores candidates (needed for candidates above 1). forward: the launcher reaches the server on its own localhost and forwards the port to the rig computer over ssh.",
+  "default_server": "fake",
+  "levels_label": "Ours",
+  "effort_grid": {
+    "name": "Optimist",
+    "planner": "claude-opus", "checker": "inkling-2-mini",
+    "tiers": ["Low", "Medium", "High"],
+    "planner_efforts": ["low", "medium", "high"],
+    "policy": [{"server": "pdd", "candidates": 1}, {"server": "pddbon", "candidates": 4}, {"server": "pddbon", "candidates": 16}],
+    "recommended": [["Low", "Low"], ["Low", "Medium"], ["High", "Medium"]]
+  },
+  "_levels": "The console's simple start choices. effort_grid crosses planner effort (rows) with policy effort (columns): tier i of tiers uses planner_efforts[i] and policy[i] (server and best of N, by value), and recommended lists the [planner tier, policy tier] cells the page highlights. name is what the grid reads while none of its cells is selected. levels adds single choices (planner, effort, checker, server, candidates) shown left of the grid under their group's heading (e.g. \"Baselines\" for a Dream 1 baseline), with note as the summary under the name. Every choice runs PolicyUntil (cap: until_max_chunks), ShowChecks on, no failure check and Now/Next prompts unless a level sets until, show_checks, fail_check, now_only, steps or chunks; the console's advanced settings change any of them.",
+  "arms": {"name": "yam", "urdf": "third_party/i2rt_yam/yam.urdf", "base_link": "base_link", "tip_link": "link_6", "grasp_point_in_tip": [0.0, 0.0, 0.136], "approach_in_tip": [0.0, 0.0, 1.0], "jaw_in_tip": [1.0, 0.0, 0.0], "left_base": {"position": [0.0, 0.0, 0.0]}, "right_base": {"position": [0.0, -0.75, 0.0]}},
+  "_arms": "The arms' kinematics and where they sit, which the client computes gripper poses and joint targets with: the arm's URDF (absolute, or relative to the repository root), the chain from base_link to tip_link, the grasp point between the closed fingertips and the gripper's approach axis (wrist toward fingertips) and jaw axis (the line the jaws close on), all in tip-link coordinates, and each base's position (m) in the rig frame (x forward, y left, z up; add \"rpy\" for a base turned from those axes). Measure the bases and tool on your rig. A robot taking joint targets needs them; for one reporting gripper poses they are optional and give ASPIRE its reach check (the client checks them against the poses the robot reports). name lets a server whose experts output this arm's joints (\"<name>_joints\") drive it directly.",
+  "_camera_descriptions": "Optional: what the checker is told about each camera's pictures, by view (top, left_wrist, right_wrist, both_wrists, or all for the three together), replacing the defaults in config.py's DEFAULT_CAMERA_DESCRIPTIONS. Describe your cameras when they differ from an overhead camera with the left arm on the picture's left, e.g. {\"top\": \"The picture is from a camera facing a two-armed robot across its table. The robot's left arm is on the picture's right.\"}. The policy's three views (top, left_wrist, right_wrist) are fixed: the model trained on them.",
+  "_camera_crops": "Leave camera_crops and camera_roles out: the console's Setup page asks a person for them the first time the rig runs and saves them, with the setup checks and confirmations, in example.setup.json beside this file (it overrides this file). Trials wait until Setup is complete.",
+  "presets": [
+    "Fold the towel in half with both hands.",
+    "Pick up the water bottle with the left arm and unscrew the cap with the right arm."
+  ],
+  "until_max_chunks": 5,
+  "planner": "scripted",
+  "checker": "scripted",
+  "_planner": "This rig uses scripted for offline trials. For live trials, pass --planner claude-opus --checker inkling-2-mini or choose other names from models.json."
+}

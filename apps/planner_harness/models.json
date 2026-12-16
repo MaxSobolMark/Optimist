@@ -1,0 +1,117 @@
+{
+  "provider_modules": [],
+  "defaults": {
+    "planner": "claude-opus",
+    "checker": "inkling-2-mini"
+  },
+  "models": {
+    "_how_to_add": "Each entry is one model the planner or checker can use. 'kind' picks the provider: claude_cli, codex_cli, agy_cli, openai_compatible, anthropic_api, scripted, or python (with 'factory': 'module:function'). Other fields configure it; see apps/planner_harness/planner/providers.py.",
+    "scripted": {"kind": "scripted", "label": "scripted (no model; offline trials and tests)"},
+    "claude-opus": {
+      "kind": "claude_cli",
+      "model": "claude-opus-5-5",
+      "label": "Claude Opus 5.5 · Claude login"
+    },
+    "inkling-2-mini": {
+      "kind": "openai_compatible",
+      "model": "inkling-2-mini",
+      "label": "Inkling 2 Mini · local server",
+      "base_urls": ["http://127.0.0.1:8856"],
+      "max_images": 4,
+      "max_tokens": 1024,
+      "temperature": 1.0,
+      "reasoning_effort": "low",
+      "serial": true,
+      "json_schema": true
+    },
+    "claude-sonnet": {
+      "kind": "claude_cli",
+      "model": "claude-sonnet-5-5"
+    },
+    "claude-fable": {
+      "kind": "claude_cli",
+      "model": "claude-fable-5-2",
+      "label": "Claude Fable 5.2 · Claude login"
+    },
+    "claude-haiku": {
+      "kind": "claude_cli",
+      "model": "claude-haiku-5-5"
+    },
+    "codex-6.3-astra": {
+      "kind": "codex_cli",
+      "model": "gpt-6.3-astra",
+      "label": "GPT-6.3 Astra · ChatGPT login",
+      "efforts": ["low", "medium", "high", "xhigh", "max"]
+    },
+    "codex-6.2-astra": {
+      "kind": "codex_cli",
+      "model": "gpt-6.2-astra",
+      "label": "GPT-6.2 Astra · ChatGPT login",
+      "efforts": ["low", "medium", "high", "xhigh", "max"]
+    },
+    "codex-6.2-sol": {
+      "kind": "codex_cli",
+      "model": "gpt-6.2-sol",
+      "label": "GPT-6.2 Sol · ChatGPT login",
+      "efforts": ["low", "medium", "high", "xhigh", "max"]
+    },
+    "codex-6.1-terra": {
+      "kind": "codex_cli",
+      "model": "gpt-6.1-terra"
+    },
+    "codex-6.1-sol": {
+      "kind": "codex_cli",
+      "model": "gpt-6.1-sol"
+    },
+    "codex-6-luna": {
+      "kind": "codex_cli",
+      "model": "gpt-6-luna"
+    },
+    "agy-neon-low": {
+      "kind": "agy_cli",
+      "model": "gemini-4-neon-low",
+      "efforts": ["low"]
+    },
+    "agy-neon-high": {
+      "kind": "agy_cli",
+      "model": "gemini-4-neon-high",
+      "efforts": ["high"]
+    },
+    "agy-hydrogen-low": {
+      "kind": "agy_cli",
+      "model": "gemini-4-hydrogen-low",
+      "efforts": ["low"]
+    },
+    "agy-carbon-low": {
+      "kind": "agy_cli",
+      "model": "gemini-4-carbon-low",
+      "efforts": ["low"]
+    },
+    "_example_vllm": {
+      "kind": "openai_compatible",
+      "model": "Qwen/Qwen3-VL-8B-Instruct",
+      "base_urls": [
+        "http://my-gpu-box:8000"
+      ],
+      "max_images": 8
+    },
+    "_example_openai_api": {
+      "kind": "openai_compatible",
+      "model": "gpt-5.5",
+      "base_urls": [
+        "https://api.openai.com"
+      ],
+      "api_key_env": "OPENAI_API_KEY"
+    },
+    "_example_anthropic_api": {
+      "kind": "anthropic_api",
+      "model": "claude-sonnet-5-5",
+      "api_key_env": "ANTHROPIC_API_KEY"
+    },
+    "_example_custom": {
+      "kind": "python",
+      "factory": "my_lab.planner_models:make_provider",
+      "model": "my-model"
+    }
+  }
+}

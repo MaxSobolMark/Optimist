@@ -1,0 +1,58 @@
+[project]
+name = "qwix"
+authors = [
+  { name = "Qwix Developers", email = "qwix-dev@google.com" },
+]
+description = "Qwix is a Jax quantization library."
+requires-python = ">=3.10"
+readme = "README.md"
+license = "Apache-2.0"
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+  "jax",
+  "jaxlib",
+  # Relaxed from ">=0.12.0" to ">=0.10.0" so this submodule is usable by the
+  # batch_value_learning workspace, which pins flax==0.10.2. The only symbol
+  # qwix uses that isn't in flax 0.10 is `nnx.register_variable_name`; that
+  # call is patched in `qwix/_src/flax_util.py` to no-op on older flax.
+  "flax>=0.10.0",
+  "numpy",
+  "opt_einsum",
+  "absl-py",
+]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+dev = [
+  "pytest",
+]
+docs = [
+  "myst-nb",
+  "sphinx",
+  "sphinx-book-theme",
+  "sphinx-tabs",
+  "jax",
+  "flax",
+]
+
+[project.urls]
+Source = "https://github.com/google/qwix"
+
+[build-system]
+requires = ["setuptools >= 77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+version = {attr = "qwix.version.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["qwix*"]

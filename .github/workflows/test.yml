@@ -1,0 +1,75 @@
+name: Test
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      GIT_LFS_SKIP_SMUDGE: "1"
+      JAX_PLATFORMS: cpu
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.9.18"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libgl1
+      # The TPU dependency set selects CPU PyTorch wheels. JAX runs on CPU.
+      - run: uv sync --locked --extra tpu --extra maxdiffusion --extra webapp
+      # The complete joint model and MaxDiffusion suites run on the cluster.
+      - name: Main suite
+        run: |
+          .venv/bin/python -m pytest -q -n 2 --strict-markers -m "not manual" \
+            --ignore=src/optimist/video_prediction/joint/model_test.py \
+            --ignore=src/optimist/video_prediction/backbones/ltx_test.py \
+            --ignore=src/optimist/video_prediction/ltx_text_encoder_test.py
+      # Release JAX compilation caches between memory-intensive test files.
+      - name: LTX backbone and text encoder
+        run: |
+          .venv/bin/python -m pytest -q --strict-markers -m "not manual" src/optimist/video_prediction/backbones/ltx_test.py
+          .venv/bin/python -m pytest -q --strict-markers -m "not manual" src/optimist/video_prediction/ltx_text_encoder_test.py
+      - name: Joint masking, loss and cached inference
+        run: |
+          joint=src/optimist/video_prediction/joint/model_test.py
+          .venv/bin/python -m pytest -q --strict-markers \
+            "$joint::TestReduceWithPadMask" \
+            "$joint::TestJointModelForward::test_value_loss_mask_only_removes_value_objective"
+          .venv/bin/python -m pytest -q --strict-markers \
+            "$joint::TestJointModelMoT::test_mot_flow_cached_and_uncached_sampling_match"
+      - name: Check installed packages outside the checkout
+        run: |
+          uv sync --locked --no-editable --extra tpu --extra maxdiffusion --extra webapp
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/.venv/bin/python" -I - <<'PY'
+          from pathlib import Path
+          import sys
+
+          import numpy as np
+          import optimist
+          import optimist_client
+          import optimist_core
+          import optimist_data
+          from optimist_core.prompt_style import load_step_vocabulary
+          from optimist_core.yam_kinematics import YamForwardKinematics
+          from optimist_data.data_configs.lerobot_base import SKIP_SUBTASK_INSTRUCTIONS
+          from optimist_data.lerobot_loader import TransformedDataset
+
+          for package in (optimist, optimist_client, optimist_core, optimist_data):
+              assert Path(package.__file__).resolve().is_relative_to(sys.prefix), package.__file__
+          position, _ = YamForwardKinematics().fk(np.array([0.17, 1.11, 0.82, -0.63, 0.31, -0.22]))
+          np.testing.assert_allclose(position, [0.2183855165, 0.0265644265, 0.2422832909], atol=1e-8)
+          assert load_step_vocabulary().verb_counts
+          assert TransformedDataset([{"prompt": SKIP_SUBTASK_INSTRUCTIONS[0]}], [])[0]["prompt"]
+          PY
+      - name: Check standalone client on its minimum Python version
+        run: |
+          cd "$RUNNER_TEMP"
+          uv venv --python 3.10 client
+          uv pip install --python client/bin/python "$GITHUB_WORKSPACE/packages/optimist-client"
+          client/bin/python -I -c 'from optimist_client.websocket_client_policy import WebsocketClientPolicy'

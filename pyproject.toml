@@ -1,0 +1,282 @@
+[project]
+name = "optimist"
+version = "0.1.0"
+description = "Optimist models and tools for robot video prediction, action generation and value learning"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { file = "LICENSE" }
+dependencies = [
+    "av<14",
+    "dm-tree==0.1.8",
+    "flax==0.12.7",
+    "fsspec[gcs]>=2024.6.0",
+    "imageio>=2.36.1",
+    "jax==0.10.2",
+    "jaxtyping==0.2.36",
+    "lerobot",
+    "numpy>=1.22.4",
+    "numpydantic>=1.6.6",
+    "opencv-python>=4.10.0.84",
+    "optimist-client",
+    "optimist-core",
+    "optimist-data",
+    "orbax-checkpoint==0.12.1",
+    "pillow>=11.0.0",
+    "torch==2.11.0",
+    "torchvision==0.26.0",
+    "tqdm-loggable>=0.2",
+    "typing-extensions>=4.12.2",
+    "tyro>=0.9.5",
+    "wandb[media]>=0.19.1",
+    "filelock>=3.16.1",
+    "beartype==0.19.0",
+    "transformers==4.53.2",
+    "zstandard>=0.22.0",
+    "mujoco==3.1.6",
+]
+
+[project.optional-dependencies]
+webapp = [
+    "gradio>=4.44.0",
+    "imageio-ffmpeg>=0.5.1",
+    "plotly>=5.22",
+]
+
+gpu = [
+    "jax[cuda12]==0.10.2 ; sys_platform == 'linux'",
+    # uv applies an extra-specific source only when the package is also declared in that extra.
+    "torch==2.11.0 ; sys_platform == 'linux'",
+    "torchvision==0.26.0 ; sys_platform == 'linux'",
+    "torchcodec==0.11.1 ; sys_platform == 'linux'",
+]
+rocm = [
+    "jax==0.10.2 ; sys_platform == 'linux'",
+    "jax-rocm7-plugin==0.10.2 ; sys_platform == 'linux'",
+    "jax-rocm7-pjrt==0.10.2 ; sys_platform == 'linux'",
+    "torch==2.11.0 ; sys_platform == 'linux'",
+    "torchvision==0.26.0 ; sys_platform == 'linux'",
+    "torchcodec==0.11.1 ; sys_platform == 'linux'",
+    # Dependency of the ROCm torch wheel; listed so the ROCm index source applies to it.
+    "triton-rocm ; sys_platform == 'linux'",
+]
+tpu = [
+    "jax[tpu]==0.10.2 ; sys_platform == 'linux'",
+    "libtpu==0.0.42.1 ; sys_platform == 'linux'",
+    "nvidia-npp-cu12 ; sys_platform == 'linux'",
+    "tpu-info ; sys_platform == 'linux'",
+    "torch==2.11.0 ; sys_platform == 'linux'",
+    "torchvision==0.26.0 ; sys_platform == 'linux'",
+    "torchcodec==0.11.1 ; sys_platform == 'linux'",
+]
+maxdiffusion = [
+    "maxdiffusion ; sys_platform == 'linux'",
+    # qwix is a transitive (via tokamax) but we override it to our local fork
+    # in `[tool.uv.sources]`. Declaring it here makes the path-override apply.
+    "qwix",
+]
+rlds = [
+    "tensorflow-cpu==2.20.0 ; sys_platform == 'linux'",
+    "tensorflow-datasets==4.9.9 ; sys_platform == 'linux'",
+]
+# Streamlit dataset inspector (scripts/inspect_lerobot_app.py).
+inspector = [
+    "streamlit>=1.36",
+    "plotly>=5.22",
+    "pyarrow>=15",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.4",
+    "pytest-xdist>=3.8.0",
+    "ruff==0.15.11",
+    "pre-commit>=4.0.1",
+    "ipykernel>=6.29.5",
+    "ipywidgets>=8.1.5",
+    "matplotlib>=3.10.0",
+    "pynvml>=12.0.0",
+]
+
+[tool.uv]
+override-dependencies = [
+    "ml-dtypes==0.5.3",
+    "tensorstore==0.1.84",
+    "av<14",
+    "tensorflow-cpu==2.20.0 ; sys_platform == 'linux'",
+    "transformers==4.53.2",
+    "datasets>=2.20,<3.0",
+    "pyarrow>=16",
+    "numpy>=2,<2.4",
+    "dill>=0.4.1",
+    "fsspec>=2026.1.0",
+    "jaxtyping==0.2.36",
+    "typeguard>=3,<4",
+    "torchcodec==0.11.1",
+    "nvidia-cudnn-cu12>=9.10.0",
+]
+dependency-metadata = [
+    # Keep tokamax's transitive surface explicit so the local qwix override is selected.
+    { name = "tokamax", version = "0.0.10", requires-dist = ["jax", "jaxlib", "jaxtyping", "einops", "qwix"] },
+    { name = "tokamax", version = "0.0.11", requires-dist = ["jax", "jaxlib", "jaxtyping", "einops", "qwix"] },
+    { name = "tokamax", version = "0.0.12", requires-dist = ["jax", "jaxlib", "jaxtyping", "einops", "qwix"] },
+]
+# Resolve both the Linux deployment and macOS development environments.
+environments = [
+    "sys_platform == 'linux'",
+    "sys_platform == 'darwin'",
+]
+find-links = ["https://storage.googleapis.com/jax-releases/libtpu_releases.html"]
+prerelease = "allow"
+conflicts = [
+    [
+        { extra = "tpu" },
+        { extra = "gpu" },
+        { extra = "rocm" },
+    ],
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-rocm72"
+url = "https://download.pytorch.org/whl/rocm7.2"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+# The mutually exclusive GPU, ROCm, and TPU extras select CUDA, ROCm, and CPU PyTorch wheels, respectively.
+# Installs without any of them use the default package index. torchcodec has no ROCm build, so the ROCm
+# extra takes the CPU wheel (decoding runs on the CPU anyway).
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu128", extra = "gpu", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-rocm72", extra = "rocm", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cpu", extra = "tpu", marker = "sys_platform == 'linux'" },
+]
+torchvision = [
+    { index = "pytorch-cu128", extra = "gpu", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-rocm72", extra = "rocm", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cpu", extra = "tpu", marker = "sys_platform == 'linux'" },
+]
+torchcodec = [
+    { index = "pytorch-cu128", extra = "gpu", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cpu", extra = "rocm", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cpu", extra = "tpu", marker = "sys_platform == 'linux'" },
+]
+triton-rocm = [
+    { index = "pytorch-rocm72", extra = "rocm", marker = "sys_platform == 'linux'" },
+]
+optimist-client = { workspace = true }
+optimist-core = { workspace = true }
+optimist-data = { workspace = true }
+lerobot = { git = "https://github.com/huggingface/lerobot", rev = "0cf864870cf29f4738d3ade893e6fd13fbd7cdb5" }
+maxdiffusion = { path = "third_party/maxdiffusion", editable = true }
+# Use the local qwix fork required by the MaxDiffusion integration.
+qwix = { path = "third_party/qwix", editable = true }
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = [".claude", "third_party", "data_pipeline"]
+
+[tool.ruff.lint]
+# https://docs.astral.sh/ruff/rules/
+select = [
+    "B",
+    "C4",
+    "DTZ",
+    "E4",
+    "E7",
+    "E9",
+    "F",
+    "FBT",
+    "FURB",
+    "I",
+    "ICN",
+    "ISC",
+    "LOG",
+    "N",
+    "PD",
+    "PERF",
+    "PIE",
+    "PLC",
+    "PLE",
+    "PLR1",
+    "PLR5",
+    "PLW",
+    "PT",
+    "Q",
+    "RET",
+    "RUF",
+    "SIM",
+    "SLF",
+    "T10",
+    "T20",
+    "UP",
+    "W",
+]
+ignore = [
+    "F722",    # Conflicts with array typing.
+    "T201",    # We use print statements.
+    "PD008",   # Lots of false positives.
+    "ISC001",  # Disabling to support ruff format.
+    "LOG015",  # Use logger.info.
+    "PLC0415", # Function-scoped imports guard optional extras and heavy submodules.
+]
+unfixable = [
+    "B905", # Fix defaults to strict=False, which is not what we want.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/*_test.py" = ["SLF001"]  # Tests intentionally exercise private members.
+
+[tool.ruff.lint.isort]
+force-single-line = true
+force-sort-within-sections = true
+single-line-exclusions = ["collections.abc", "typing", "typing_extensions"]
+known-third-party = ["wandb"]
+known-first-party = ["optimist", "optimist_core", "optimist_data", "optimist_client"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build]
+exclude = ["src/optimist/tpu/local_profiles.py"]
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "src/optimist",
+    "pyproject.toml",
+    "README.md",
+    "LICENSE",
+    "LICENSE_GEMMA.txt",
+    "docs/release/notices.md",
+    "docs/release/LICENSE-LTX-2.x.txt",
+    "docs/release/LTX-AUP.pdf",
+]
+
+[tool.hatch.build.targets.wheel]
+exclude = ["src/optimist/tpu/local_profiles.py", "src/optimist/video_prediction/_test_fixtures"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"docs/release/notices.md" = "optimist/notices.md"
+"docs/release/LICENSE-LTX-2.x.txt" = "optimist/weight_terms/LICENSE-LTX-2.x.txt"
+"docs/release/LTX-AUP.pdf" = "optimist/weight_terms/LTX-AUP.pdf"
+
+[tool.pytest.ini_options]
+markers = ["manual: should be run manually."]
+testpaths = ["src", "scripts", "packages", "apps"]
+pythonpath = ["."]

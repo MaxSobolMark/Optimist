@@ -1,0 +1,218 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script>__PLOTLY__</script>
+<style>
+body{font-family:-apple-system,system-ui,"Segoe UI",sans-serif;margin:12px;color:#222;background:#FAF9F4}
+h1{font-size:17px;font-weight:600;margin:0 0 6px}
+button{margin:0 4px 6px 0;padding:4px 10px;border:1px solid #bbb;background:#fff;border-radius:4px;cursor:pointer;font-size:13px}
+button.on{background:#333;color:#fff;border-color:#333}
+#row{display:flex;gap:14px;align-items:flex-start}
+#left{flex:0 0 520px;max-width:520px}
+#frame,#video{width:100%;border:1px solid #ccc;background:#000;min-height:40px}
+#figure{flex:1;min-width:420px;height:680px}
+#caption{font-size:14px;margin:4px 0 6px;white-space:pre-wrap}
+table{border-collapse:collapse;font-size:13px;margin:4px 0 8px}td,th{border:1px solid #ddd;padding:3px 8px;text-align:right}
+th{background:#f2f0e8;font-weight:600}
+.legend{font-size:13px;color:#555;margin:6px 0}
+.label{font-size:13px;color:#555;margin-right:6px}
+</style></head><body>
+<h1>__TITLE__</h1>
+<div id="clips"></div>
+<div id="caption"></div><table id="table"></table>
+<div id="row">
+  <div id="left">
+    <img id="frame" alt=""><video id="video" muted playsinline preload="auto"></video>
+    <div><button id="play">play</button><input id="step" type="range" min="0" value="0" style="width:380px">
+      <span id="steplabel"></span></div>
+    <div id="groups"></div>
+    <div class="legend">__LEGEND__</div>
+  </div>
+  <div id="figure"></div>
+</div>
+<script>
+const meshSpecs = __MESHES__;
+const clips = __CLIPS__;
+const scene = __SCENE__;
+async function inflate(b64){
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return await new Response(stream).arrayBuffer();
+}
+const meshSets = {};
+let clip = null, step = 0, group = null, playing = false;
+const video = document.getElementById('video');
+const traceIndex = {actors: [], points: []};
+
+async function loadMeshSets(){
+  for (const [name, specs] of Object.entries(meshSpecs)) {
+    const vertexArrays = [], i = [], j = [], k = [], colors = [];
+    let offset = 0;
+    for (const spec of specs) {
+      const vertices = new Float32Array(await inflate(spec.vertices)), faces = new Uint32Array(await inflate(spec.faces));
+      vertexArrays.push(vertices);
+      for (let n = 0; n < faces.length; n += 3) {
+        i.push(faces[n] + offset); j.push(faces[n + 1] + offset); k.push(faces[n + 2] + offset);
+        colors.push(`rgb(${spec.color.join(',')})`);
+      }
+      offset += vertices.length / 3;
+    }
+    meshSets[name] = {geoms: vertexArrays, i, j, k, colors, numVertices: offset};
+  }
+}
+
+function posed(actor, stepIndex){
+  const set = meshSets[actor.mesh_set], [, numGeoms] = actor.shape;
+  const x = new Float32Array(set.numVertices), y = new Float32Array(set.numVertices), z = new Float32Array(set.numVertices);
+  let n = 0;
+  for (let g = 0; g < numGeoms; g++) {
+    const base = (stepIndex * numGeoms + g) * 12, transform = actor.data.subarray(base, base + 12), v = set.geoms[g];
+    for (let p = 0; p < v.length; p += 3, n++) {
+      x[n] = transform[0] * v[p] + transform[1] * v[p + 1] + transform[2] * v[p + 2] + transform[3];
+      y[n] = transform[4] * v[p] + transform[5] * v[p + 1] + transform[6] * v[p + 2] + transform[7];
+      z[n] = transform[8] * v[p] + transform[9] * v[p + 1] + transform[10] * v[p + 2] + transform[11];
+    }
+  }
+  return [x, y, z];
+}
+
+const shown = (item) => item.group === null || item.group === group;
+
+function actorTrace(actor){
+  const set = meshSets[actor.mesh_set];
+  const trace = {type: 'mesh3d', name: actor.label, i: set.i, j: set.j, k: set.k, x: [], y: [], z: [], opacity: actor.opacity,
+    hoverinfo: 'skip', showlegend: false, lighting: {ambient: 0.55, diffuse: 0.7, specular: 0.15, roughness: 0.6},
+    lightposition: {x: -1000, y: 500, z: 2000}};
+  if (actor.color) trace.color = actor.color; else trace.facecolor = set.colors;
+  return trace;
+}
+
+function pointTrace(track){
+  return {type: 'scatter3d', mode: 'markers', name: track.label, x: [], y: [], z: [], hoverinfo: 'skip', showlegend: false,
+    marker: {color: track.color, size: track.size, line: {color: '#fff', width: 1}}};
+}
+
+function layout(){
+  const [xr, yr, zr] = scene.bounds;
+  const axis = (title, range) => ({title, range, dtick: 0.1, gridcolor: '#ddd', zeroline: false, showspikes: false,
+    backgroundcolor: '#FAF9F4'});
+  const span = (r) => r[1] - r[0], longest = Math.max(span(xr), span(yr), span(zr));
+  return {margin: {l: 0, r: 0, t: 0, b: 0}, uirevision: 'keep', paper_bgcolor: '#FAF9F4',
+    scene: {aspectmode: 'manual', aspectratio: {x: span(xr) / longest * 1.5, y: span(yr) / longest * 1.5, z: span(zr) / longest * 1.5},
+      xaxis: axis('x forward (m)', xr), yaxis: axis('y left (m)', yr), zaxis: axis('z up (m)', zr),
+      camera: {eye: {x: -1.5, y: 0.0, z: 0.95}, center: {x: 0.05, y: 0, z: -0.2}, up: {x: 0, y: 0, z: 1}}}};
+}
+
+function floorTrace(){
+  const [xr, yr] = scene.bounds, h = scene.floor_height;
+  return {type: 'mesh3d', x: [xr[0], xr[1], xr[1], xr[0]], y: [yr[0], yr[0], yr[1], yr[1]], z: [h, h, h, h],
+    i: [0, 0], j: [1, 2], k: [2, 3], color: '#c8a27a', opacity: 0.3, hoverinfo: 'skip', showlegend: false};
+}
+
+// The index of the last of `times` at or before `time`, or 0 when none is.
+function lastIndexAtOrBefore(times, time){
+  let index = 0;
+  times.forEach((t, n) => { if (t <= time + 1e-6) index = n; });
+  return index;
+}
+
+function render(){
+  const el = document.getElementById('figure'), xs = [], ys = [], zs = [], visible = [], indices = [];
+  clip.actors.forEach((actor, n) => {
+    const on = shown(actor);
+    const [x, y, z] = on ? posed(actor, step) : [[], [], []];
+    xs.push(x); ys.push(y); zs.push(z); visible.push(on); indices.push(traceIndex.actors[n]);
+  });
+  clip.points.forEach((track, n) => {
+    const on = shown(track), p = track.positions[step];
+    xs.push(on ? p.map(q => q[0]) : []); ys.push(on ? p.map(q => q[1]) : []); zs.push(on ? p.map(q => q[2]) : []);
+    visible.push(on); indices.push(traceIndex.points[n]);
+  });
+  Plotly.restyle(el, {x: xs, y: ys, z: zs, visible}, indices);
+  document.getElementById('step').value = step;
+  const t = clip.step_times[step];
+  document.getElementById('steplabel').textContent = `${t >= 0 ? '+' : ''}${t.toFixed(2)} s`;
+  if (clip.frames.length) document.getElementById('frame').src = clip.frames[lastIndexAtOrBefore(clip.frame_times, t)];
+}
+
+function seekVideo(){
+  if (clip.video) video.currentTime = Math.max(0, clip.step_times[step] - clip.video_start_time);
+}
+
+function buttons(container, labels, active, onPick){
+  const el = document.getElementById(container);
+  el.innerHTML = '';
+  labels.forEach((label, n) => {
+    const b = document.createElement('button');
+    b.textContent = label; b.classList.toggle('on', n === active);
+    b.onclick = () => { el.querySelectorAll('button').forEach((button, m) => button.classList.toggle('on', m === n)); onPick(n); };
+    el.appendChild(b);
+  });
+}
+
+async function select(clipIndex){
+  clip = clips[clipIndex];
+  for (const actor of clip.actors) if (!actor.data) actor.data = new Float32Array(await inflate(actor.transforms));
+  document.querySelectorAll('#clips button').forEach((b, n) => b.classList.toggle('on', n === clipIndex));
+  document.getElementById('caption').textContent = clip.caption;
+  stopPlaying();
+  document.getElementById('frame').style.display = clip.frames.length ? '' : 'none';
+  video.style.display = clip.video ? '' : 'none';
+  if (clip.video) { video.src = clip.video; await new Promise(r => { video.onloadeddata = r; video.load(); }); }
+  const table = document.getElementById('table');
+  if (clip.table.length) {
+    const columns = Object.keys(clip.table[0]);
+    const cell = (value) => typeof value === 'number' ? (Number.isInteger(value) ? value : value.toFixed(2)) : value;
+    table.innerHTML = '<tr>' + columns.map(c => `<th>${c}</th>`).join('') + '</tr>' +
+      clip.table.map(row => '<tr>' + columns.map(c => `<td>${cell(row[c])}</td>`).join('') + '</tr>').join('');
+  } else table.innerHTML = '';
+  const groups = [...new Set([...clip.actors, ...clip.points].map(item => item.group).filter(g => g !== null))];
+  if (!groups.includes(group)) group = groups.length ? groups[0] : null;
+  buttons('groups', groups, groups.indexOf(group), (n) => { group = groups[n]; render(); });
+  const traces = scene.floor_height === null ? [] : [floorTrace()];
+  traceIndex.actors = clip.actors.map((actor) => { traces.push(actorTrace(actor)); return traces.length - 1; });
+  traceIndex.points = clip.points.map((track) => { traces.push(pointTrace(track)); return traces.length - 1; });
+  await Plotly.react(document.getElementById('figure'), traces, layout(), {responsive: true});
+  document.getElementById('step').max = clip.step_times.length - 1;
+  step = Math.min(step, clip.step_times.length - 1);
+  render();
+  seekVideo();
+}
+
+function stopPlaying(){
+  playing = false;
+  if (clip && clip.video) video.pause();
+  document.getElementById('play').textContent = 'play';
+}
+// Playback follows a clock (the video's when there is one) and draws whichever step that clock has reached, so a
+// slow draw skips steps rather than slowing the motion down.
+function tick(clock){
+  if (!playing) return;
+  const time = clock();
+  const reached = lastIndexAtOrBefore(clip.step_times, time);
+  if (reached !== step) { step = reached; render(); }
+  if (time >= clip.step_times[clip.step_times.length - 1] || (clip.video && video.ended)) { stopPlaying(); return; }
+  requestAnimationFrame(() => tick(clock));
+}
+document.getElementById('step').addEventListener('input', e => { step = parseInt(e.target.value); render(); seekVideo(); });
+document.getElementById('play').onclick = async () => {
+  if (playing) { stopPlaying(); return; }
+  if (step >= clip.step_times.length - 1) { step = 0; render(); }
+  playing = true;
+  document.getElementById('play').textContent = 'pause';
+  if (clip.video) {
+    seekVideo();
+    await video.play();
+    tick(() => video.currentTime + clip.video_start_time);
+  } else {
+    const startTime = clip.step_times[step], startClock = performance.now();
+    tick(() => startTime + (performance.now() - startClock) / 1000);
+  }
+};
+(async () => {
+  await loadMeshSets();
+  buttons('clips', clips.map(c => c.label), 0, (n) => select(n));
+  if (clips.length < 2) document.getElementById('clips').style.display = 'none';
+  const hash = new URLSearchParams(location.hash.slice(1));
+  step = parseInt(hash.get('step') || '0');
+  group = hash.get('group');
+  await select(parseInt(hash.get('clip') || '0'));
+})();
+</script></body></html>

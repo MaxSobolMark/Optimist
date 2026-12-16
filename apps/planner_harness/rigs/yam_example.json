@@ -1,0 +1,32 @@
+{
+  "_about": "A YAM pair driven by the repository's rig client with the YAM adapter (rig_client/yam.py), which runs the yam_teleop broker env. Copy this file, fill in every path and address marked <...>, and measure the arms block on your rig. Keys starting with _ are comments; rigs/example.json explains every field.",
+  "name": "yam_example",
+  "robot": "YAM",
+  "description": "The rig client supplies top, left-wrist and right-wrist RGB, both arms' joint/gripper state, and history. Its model input uses a row of three cropped views in a 192 × 768 composite and 16 camera history frames over 1.5 seconds. The high-level agent sees the named current views, the last available overhead history frame during execution, and arm poses and openings when available. Gripper opening is scaled from closed (0) to open (1). Left/right always refer to the robot arm; the side of a camera image alone does not identify the hand.",
+  "planner_instructions": "Remember that the arms cannot reach far. If a motion would make an arm reach too far, consider placing the item down on the table and picking it up with the other arm, or pick the arm that keeps the reach shortest.",
+  "client": {
+    "command": "{python} -m apps.planner_harness.rig_client.client",
+    "_command": "With ssh set, the command runs on the robot computer: name that computer's Python and checkout there instead of {python}, with the yam_teleop package on its PYTHONPATH.",
+    "args": ["--robot", "apps.planner_harness.rig_client.yam:make_robot", "--robot-arg", "env_config=<path to yam_teleop/configs/env.yaml>", "--robot-arg", "gripper_max_open=1.0", "--history-sweep-s", "1.5", "--settle-speed", "0.05", "--home-before-start", "--rest-at-end"],
+    "_args": "Add --robot-arg reset_pose_file=<path> for a home pose other than the env's own (rig_client/yam.py).",
+    "ssh": "",
+    "rollouts": "~/.local/share/planner_harness/rollouts"
+  },
+  "arms": {"name": "yam", "urdf": "third_party/i2rt_yam/yam.urdf", "base_link": "base_link", "tip_link": "link_6", "grasp_point_in_tip": [0.0, 0.0, 0.136], "approach_in_tip": [0.0, 0.0, 1.0], "jaw_in_tip": [1.0, 0.0, 0.0], "left_base": {"position": [0.0, 0.0, 0.0]}, "right_base": {"position": [0.0, -0.75, 0.0]}},
+  "_arms": "Measure these on your rig: the right base's position relative to the left one (here 0.75 m to its right) and the grasp point along the flange (0.136 m for the stock linear gripper).",
+  "servers": [
+    {"name": "optimist", "label": "Optimist (one plan)", "address": "<policy server host>:8000"}
+  ],
+  "default_server": "optimist",
+  "levels_label": "Planner effort",
+  "levels": [
+    {"name": "Low", "planner": "claude-opus", "effort": "low", "checker": "inkling-2-mini", "server": "optimist"},
+    {"name": "Medium", "planner": "claude-opus", "effort": "medium", "checker": "inkling-2-mini", "server": "optimist"},
+    {"name": "High", "planner": "claude-opus", "effort": "high", "checker": "inkling-2-mini", "server": "optimist"}
+  ],
+  "presets": [
+    "Fold the towel in half with both arms.",
+    "Pick up the bottle with the right hand and unscrew its cap with the left hand."
+  ],
+  "until_max_chunks": 5
+}

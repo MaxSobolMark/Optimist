@@ -1,0 +1,36 @@
+{{MODEL}} — modified LTX-2.5 model package
+
+Model manifest SHA-256  {{MANIFEST_SHA256}}
+
+Source model    Lightricks/LTX-2.5-Diffusers
+Licensor        Lightricks Ltd.
+Source          https://huggingface.co/Lightricks/LTX-2.5-Diffusers
+Conversion pin  a97165959b05f5eb52a9f40f19c55957e334abe9
+
+The Optimist authors adapted the video backbone for manipulation, retained the
+frozen video text connector, combined learned weights with robot-specific
+experts, converted checkpoint storage to Orbax and prepared serving metadata.
+Optimist also uses distillation and a separate trained scorer. The file list
+below identifies the files of this modified package. It includes newly created
+files and retained components. See README.md for changes specific to this model.
+This release does not imply endorsement by Lightricks.
+
+Notice to recipients and downstream distributors
+
+The LTX-2.x Community License Agreement governs the derivative weights.
+The entire agreement, including Section 4 and all of Attachment A, applies.
+See LICENSE and LTX-AUP.pdf. Consult the current acceptable use policy at
+https://static.lightricks.com/legal/ltx-acceptable-use-policy.pdf before use.
+Preserve the Section 6 protections and pass on equivalent obligations.
+Clearly disclose machine-generated content. The model is not safety validated.
+
+Under Sections 2 and 3.5, a recipient meeting the Commercial Entity definition
+must obtain a separate paid license from Lightricks before use unless the use
+is solely for a qualifying Non-Commercial Purpose under Section 2.2. The
+threshold is at least USD 10 million in annual revenue, aggregated as specified
+in the agreement. Direct licensing questions to licensing@ltx.io.
+
+Do not redistribute without satisfying all transfer, notification and other
+conditions of the agreement. This notice grants no additional rights.
+
+Files in the modified package, relative to manifest.json
